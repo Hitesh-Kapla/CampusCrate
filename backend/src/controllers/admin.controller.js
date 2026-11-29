@@ -7,6 +7,7 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 import { HTTP_STATUS } from '../utils/constants.js';
+import { AdminService } from '../services/admin.service.js';
 
 /**
  * @route GET /api/v1/admin/dashboard
@@ -14,8 +15,9 @@ import { HTTP_STATUS } from '../utils/constants.js';
  * @access Private/Admin
  */
 export const getDashboardStats = asyncHandler(async (req, res) => {
+  const stats = await AdminService.getDashboardStats();
   return res.status(HTTP_STATUS.OK).json(
-    new ApiResponse(HTTP_STATUS.OK, {}, 'Dashboard stats retrieved successfully (placeholder)')
+    new ApiResponse(HTTP_STATUS.OK, stats, 'Dashboard stats retrieved successfully')
   );
 });
 
@@ -25,7 +27,8 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
  * @access Private/Admin
  */
 export const manageUsers = asyncHandler(async (req, res) => {
+  const users = await AdminService.manageUsers();
   return res.status(HTTP_STATUS.OK).json(
-    new ApiResponse(HTTP_STATUS.OK, [], 'Users list retrieved for admin (placeholder)')
+    new ApiResponse(HTTP_STATUS.OK, users, 'Users list retrieved successfully')
   );
 });

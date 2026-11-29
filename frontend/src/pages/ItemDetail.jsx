@@ -20,10 +20,12 @@ export const ItemDetail = () => {
   const [showReportModal, setShowReportModal] = useState(false);
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [actionLoading, setActionLoading] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   const fetchItemDetail = async () => {
     setLoading(true);
     setError(null);
+    setImageError(false);
     try {
       const res = await api.items.getById(id);
       if (res.success && res.data) {
@@ -93,11 +95,13 @@ export const ItemDetail = () => {
     );
   }
 
-  const isOwner = user && (user._id === item.reporter?._id || user._id === item.reporter);
+  const poster = item.postedBy || item.reporter;
+  const posterId = poster?._id || poster;
+  const isOwner = Boolean(user && posterId && user._id === posterId);
   const isAdmin = user && (user.role === 'admin' || user.role === 'ADMIN');
 
-  const getBadgeClass = (typeStr, statusStr) => {
-    const normalized = (typeStr || statusStr || '').toLowerCase();
+  const getBadgeClass = (typeStr) => {
+    const normalized = (typeStr || '').toLowerCase();
     switch (normalized) {
       case 'lost': return 'badge-lost';
       case 'found': return 'badge-found';
@@ -109,9 +113,12 @@ export const ItemDetail = () => {
 
   const badgeText = ((item.type || item.status || 'Found')).toString();
   const displayBadgeText = badgeText.charAt(0).toUpperCase() + badgeText.slice(1);
+  const normalizedStatus = (item.status || 'open').toLowerCase();
+  const statusLabel = normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1);
 
-  const fullImageUrl = item.imageUrl
-    ? (item.imageUrl.startsWith('http') ? item.imageUrl : `${item.imageUrl}`)
+  const rawImage = (Array.isArray(item.images) && item.images.length > 0 ? item.images[0] : item.imageUrl) || null;
+  const fullImageUrl = rawImage && !imageError
+    ? (rawImage.startsWith('http') || rawImage.startsWith('/') ? rawImage : `/${rawImage}`)
     : null;
 
   return (
@@ -131,7 +138,12 @@ export const ItemDetail = () => {
         {/* Left Image View */}
         <div className="glass-card detail-media-card">
           {fullImageUrl ? (
-            <img src={fullImageUrl} alt={item.title} className="detail-image" />
+            <img
+              src={fullImageUrl}
+              alt={item.title}
+              className="detail-image"
+              onError={() => setImageError(true)}
+            />
           ) : (
             <div className="detail-no-image">
               <ImageOff size={48} />
@@ -143,7 +155,10 @@ export const ItemDetail = () => {
         {/* Right Info View */}
         <div className="glass-card detail-info-card">
           <div className="detail-header">
-            <span className={`badge ${getBadgeClass(item.type, item.status)}`}>{displayBadgeText}</span>
+            <span className={`badge ${getBadgeClass(item.type || item.status)}`}>{displayBadgeText}</span>
+            {normalizedStatus !== 'open' && (
+              <span className={`badge ${getBadgeClass(normalizedStatus)}`}>{statusLabel}</span>
+            )}
             <span className="category-pill"><Tag size={14} /> {item.category || 'General'}</span>
           </div>
 
@@ -171,8 +186,16 @@ export const ItemDetail = () => {
               <User size={20} />
             </div>
             <div className="reporter-info">
-              <span className="reporter-name">{item.reporter?.name || 'Campus Student / Staff'}</span>
-              <span className="reporter-email"><Mail size={12} /> {item.reporter?.email || 'Contact via verification'}</span>
+              <span className="reporter-name">{poster?.name || 'Campus Student / Staff'}</span>
+              <span className="reporter-email">
+                <Mail size={12} /> {poster?.email || 'Contact via verification'}
+                {poster?.phone && (
+                  <>
+                    {' • '}
+                    <Phone size={12} /> {poster.phone}
+                  </>
+                )}
+              </span>
             </div>
           </div>
 
@@ -189,10 +212,16 @@ export const ItemDetail = () => {
                       setShowClaimModal(true);
                     }
                   }}
-                  disabled={item.status === 'resolved' || item.status === 'claimed'}
+                  disabled={normalizedStatus === 'resolved' || normalizedStatus === 'claimed'}
                 >
                   <ShieldCheck size={18} />
-                  <span>Claim Ownership</span>
+                  <span>
+                    {normalizedStatus === 'resolved'
+                      ? 'Item Resolved'
+                      : normalizedStatus === 'claimed'
+                        ? 'Already Claimed'
+                        : 'Claim Ownership'}
+                  </span>
                 </button>
 
                 <button

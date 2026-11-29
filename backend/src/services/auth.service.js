@@ -12,7 +12,7 @@ export class AuthService {
   /**
    * Register a new user account.
    */
-  static async registerUser({ name, email, password, role, phone }) {
+  static async registerUser({ name, email, password, role, studentId, phone }) {
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       throw new ApiError(
@@ -25,7 +25,8 @@ export class AuthService {
       name,
       email,
       password,
-      role: role || 'user',
+      role: role || 'student',
+      studentId: studentId || '',
       phone: phone || '',
     });
 

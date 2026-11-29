@@ -19,13 +19,16 @@ export const Home = () => {
           const items = res.data.items || res.data;
           setRecentItems(Array.isArray(items) ? items : []);
 
-          // Calculate basic stats summary from the actual backend fields
-          const lost = items.filter(i => i.type === 'lost').length;
-          const found = items.filter(i => i.type === 'found').length;
-          const resolved = items.filter(i => i.status === 'resolved' || i.status === 'claimed').length;
+          const pagination = res.pagination || res.data.pagination;
+          const apiStats = pagination?.stats;
+
+          // Use global DB counts from API when available, fallback to current page counts
+          const lost = apiStats?.lostCount ?? items.filter(i => i.type === 'lost').length;
+          const found = apiStats?.foundCount ?? items.filter(i => i.type === 'found').length;
+          const resolved = apiStats?.resolvedCount ?? items.filter(i => i.status === 'resolved' || i.status === 'claimed').length;
 
           setStats({
-            totalItems: res.data.pagination?.total || items.length,
+            totalItems: pagination?.total || items.length,
             lostCount: lost,
             foundCount: found,
             resolvedCount: resolved,

@@ -1,16 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Calendar, Tag, ArrowRight, ImageOff } from 'lucide-react';
 
 export const ItemCard = ({ item }) => {
+  const [imageError, setImageError] = useState(false);
+
   if (!item) return null;
 
-  const { _id, title, type, status, category, location, date, imageUrl, reporter } = item;
+  const { _id, title, type, status, category, location, date, images, imageUrl, postedBy, reporter } = item;
 
-  const getBadgeClass = (typeStr, statusStr) => {
-    const normalizedType = (typeStr || statusStr || '').toLowerCase();
+  const getBadgeClass = (typeStr) => {
+    const normalized = (typeStr || '').toLowerCase();
 
-    switch (normalizedType) {
+    switch (normalized) {
       case 'lost':
         return 'badge-lost';
       case 'found':
@@ -26,6 +28,8 @@ export const ItemCard = ({ item }) => {
 
   const displayLabel = (type || status || 'Found').toString();
   const badgeText = displayLabel.charAt(0).toUpperCase() + displayLabel.slice(1);
+  const normalizedStatus = (status || 'open').toLowerCase();
+  const statusLabel = normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1);
 
   const formattedDate = date ? new Date(date).toLocaleDateString('en-US', {
     month: 'short',
@@ -33,16 +37,23 @@ export const ItemCard = ({ item }) => {
     year: 'numeric'
   }) : 'Recent';
 
-  // Fix image URL if stored as relative upload path
-  const fullImageUrl = imageUrl
-    ? (imageUrl.startsWith('http') ? imageUrl : `${imageUrl}`)
+  const rawImage = (Array.isArray(images) && images.length > 0 ? images[0] : imageUrl) || null;
+  const fullImageUrl = rawImage && !imageError
+    ? (rawImage.startsWith('http') || rawImage.startsWith('/') ? rawImage : `/${rawImage}`)
     : null;
+  const author = postedBy || reporter;
 
   return (
     <div className="glass-card item-card">
       <div className="card-media">
         {fullImageUrl ? (
-          <img src={fullImageUrl} alt={title} className="item-image" loading="lazy" />
+          <img
+            src={fullImageUrl}
+            alt={title}
+            className="item-image"
+            loading="lazy"
+            onError={() => setImageError(true)}
+          />
         ) : (
           <div className="no-image-placeholder">
             <ImageOff size={32} />
@@ -50,7 +61,10 @@ export const ItemCard = ({ item }) => {
           </div>
         )}
         <div className="card-status-badge">
-          <span className={`badge ${getBadgeClass(type, status)}`}>{badgeText}</span>
+          <span className={`badge ${getBadgeClass(type || status)}`}>{badgeText}</span>
+          {normalizedStatus !== 'open' && (
+            <span className={`badge ${getBadgeClass(normalizedStatus)}`}>{statusLabel}</span>
+          )}
         </div>
       </div>
 
@@ -73,9 +87,9 @@ export const ItemCard = ({ item }) => {
           </div>
         </div>
 
-        {reporter && (
+        {author && (
           <div className="card-reporter">
-            <span>Posted by <strong>{reporter.name || 'Anonymous User'}</strong></span>
+            <span>Posted by <strong>{author.name || 'Anonymous User'}</strong></span>
           </div>
         )}
 
@@ -126,6 +140,8 @@ export const ItemCard = ({ item }) => {
           top: 0.75rem;
           right: 0.75rem;
           z-index: 2;
+          display: flex;
+          gap: 0.4rem;
         }
         .card-body {
           padding: 1.25rem;

@@ -3,7 +3,7 @@
  * Handles all async requests to the Express API backend
  */
 
-const BASE_URL = `${import.meta.env.VITE_API_URL}/api/v1`;
+const BASE_URL = `${import.meta.env.VITE_API_URL || ''}/api/v1`;
 
 // Helper to get auth header
 const getAuthHeaders = () => {
@@ -34,7 +34,11 @@ async function request(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const error = new Error(data.message || 'An error occurred during API request');
+    const detailedMessage =
+      Array.isArray(data.errors) && data.errors.length > 0
+        ? data.errors.map((e) => e.message).filter(Boolean).join('. ')
+        : null;
+    const error = new Error(detailedMessage || data.message || 'An error occurred during API request');
     error.status = response.status;
     error.errors = data.errors || [];
     throw error;
@@ -71,13 +75,19 @@ export const api = {
       const query = new URLSearchParams(params).toString();
       return request(`/claims${query ? `?${query}` : ''}`, { method: 'GET' });
     },
-    updateStatus: (id, status) => request(`/claims/${id}/status`, { method: 'PATCH', body: { status } }),
+    updateStatus: (id, status, adminNotes) =>
+      request(`/claims/${id}/status`, {
+        method: 'PATCH',
+        body: adminNotes ? { status, adminNotes } : { status },
+      }),
   },
 
   // Abuse / Fraud Reports API
   reports: {
     create: (reportData) => request('/reports', { method: 'POST', body: reportData }),
     getAll: () => request('/reports', { method: 'GET' }),
+    updateStatus: (id, status) =>
+      request(`/reports/${id}/status`, { method: 'PATCH', body: { status } }),
   },
 
   // Admin Dashboard & Management API

@@ -38,7 +38,7 @@ app.use(express.urlencoded({ extended: true, limit: '16kb' }));
 app.use(cookieParser());
 
 // Static file serving for uploads (local fallback)
-app.use('/uploads', express.static('./src/uploads'));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // API Routes registration (v1)
 app.use('/api/v1', apiRouter);

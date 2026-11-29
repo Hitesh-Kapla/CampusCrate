@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { Toast } from '../components/Toast';
 
 export const ClaimsManager = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('received'); // 'received' | 'sent'
@@ -15,37 +15,38 @@ export const ClaimsManager = () => {
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [updatingId, setUpdatingId] = useState(null);
 
+  const fetchClaims = async () => {
+    setLoading(true);
+    try {
+      const res = await api.claims.getAll();
+      if (res.success && res.data) {
+        const claimsList = Array.isArray(res.data) ? res.data : (res.data.claims || []);
+        setClaims(claimsList);
+      }
+    } catch (err) {
+      console.error('Failed to load claims:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       navigate('/login');
       return;
     }
 
-    const fetchClaims = async () => {
-      setLoading(true);
-      try {
-        const res = await api.claims.getAll();
-        if (res.success && res.data) {
-          const claimsList = Array.isArray(res.data) ? res.data : (res.data.claims || []);
-          setClaims(claimsList);
-        }
-      } catch (err) {
-        console.error('Failed to load claims:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchClaims();
-  }, [user, activeTab]);
+  }, [user, authLoading]);
 
   const handleUpdateStatus = async (claimId, newStatus) => {
     setUpdatingId(claimId);
     try {
       const res = await api.claims.updateStatus(claimId, newStatus);
       if (res.success) {
-        setToast({ message: `Claim status updated to ${newStatus}`, type: 'success' });
-        setClaims(prev => prev.map(c => c._id === claimId ? { ...c, status: newStatus } : c));
+        setToast({ message: `Claim ${newStatus} successfully`, type: 'success' });
+        await fetchClaims();
       }
     } catch (err) {
       setToast({ message: err.message || 'Failed to update claim status.', type: 'error' });
@@ -54,13 +55,20 @@ export const ClaimsManager = () => {
     }
   };
 
+  const isAdmin = user?.role === 'admin' || user?.role === 'ADMIN';
+
   const filteredClaims = claims.filter(claim => {
+    const claimantId = claim.claimant?._id || claim.claimant;
+    const posterId =
+      claim.item?.postedBy?._id ||
+      claim.item?.postedBy ||
+      claim.item?.reporter?._id ||
+      claim.item?.reporter;
+
     if (activeTab === 'sent') {
-      return claim.claimant?._id === user?._id || claim.claimant === user?._id;
-    } else {
-      // Received claims on items reported by user
-      return claim.item?.reporter === user?._id || claim.item?.reporter?._id === user?._id;
+      return claimantId === user?._id;
     }
+    return posterId === user?._id || (isAdmin && claimantId !== user?._id);
   });
 
   const getStatusBadge = (statusStr) => {
@@ -133,14 +141,21 @@ export const ClaimsManager = () => {
                   <p className="proof-text">{claim.proofDescription || 'No description provided.'}</p>
                 </div>
 
-                {claim.proofImageUrl && (
-                  <div className="proof-image-link">
-                    <a href={claim.proofImageUrl} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
-                      <span>View Proof Image</span>
-                      <ExternalLink size={14} />
-                    </a>
-                  </div>
-                )}
+                {(() => {
+                  const proofImgs = Array.isArray(claim.proofImages) && claim.proofImages.length > 0
+                    ? claim.proofImages
+                    : (claim.proofImageUrl ? [claim.proofImageUrl] : []);
+                  return proofImgs.length > 0 ? (
+                    <div className="proof-image-link">
+                      {proofImgs.map((imgUrl, idx) => (
+                        <a key={idx} href={imgUrl} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+                          <span>View Proof Image{proofImgs.length > 1 ? ` #${idx + 1}` : ''}</span>
+                          <ExternalLink size={14} />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null;
+                })()}
 
                 <div className="claimant-meta">
                   <span>Claimant: <strong>{claim.claimant?.name || 'Student/User'}</strong> ({claim.claimant?.email || 'N/A'})</span>
@@ -149,11 +164,11 @@ export const ClaimsManager = () => {
               </div>
 
               {/* Action Buttons for Received Claims */}
-              {activeTab === 'received' && claim.status === 'PENDING' && (
+              {activeTab === 'received' && (claim.status || '').toLowerCase() === 'pending' && (
                 <div className="claim-actions">
                   <button
                     className="btn btn-danger btn-sm"
-                    onClick={() => handleUpdateStatus(claim._id, 'REJECTED')}
+                    onClick={() => handleUpdateStatus(claim._id, 'rejected')}
                     disabled={updatingId === claim._id}
                   >
                     <XCircle size={14} />
@@ -162,7 +177,7 @@ export const ClaimsManager = () => {
 
                   <button
                     className="btn btn-success btn-sm"
-                    onClick={() => handleUpdateStatus(claim._id, 'APPROVED')}
+                    onClick={() => handleUpdateStatus(claim._id, 'approved')}
                     disabled={updatingId === claim._id}
                   >
                     <Check size={14} />

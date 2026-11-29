@@ -4,9 +4,13 @@
  * Handles creation, filtering, image uploads, updates, and deletion of item postings.
  */
 
+import mongoose from 'mongoose';
 import { Item } from '../models/Item.js';
+import { Claim } from '../models/Claim.js';
 import { ApiError } from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../utils/constants.js';
+
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export class ItemService {
   /**
@@ -21,10 +25,12 @@ export class ItemService {
       images.push(imagePath);
     } else if (itemData.images) {
       if (Array.isArray(itemData.images)) {
-        images.push(...itemData.images);
-      } else {
-        images.push(itemData.images);
+        images.push(...itemData.images.filter(Boolean));
+      } else if (typeof itemData.images === 'string' && itemData.images.trim()) {
+        images.push(itemData.images.trim());
       }
+    } else if (itemData.imageUrl && typeof itemData.imageUrl === 'string' && itemData.imageUrl.trim()) {
+      images.push(itemData.imageUrl.trim());
     }
 
     const item = await Item.create({
@@ -49,6 +55,8 @@ export class ItemService {
       type,
       category,
       status,
+      location,
+      postedBy,
       search,
       page = 1,
       limit = 10,
@@ -68,19 +76,28 @@ export class ItemService {
       query.status = status;
     }
 
+    if (location) {
+      query.location = { $regex: escapeRegex(location.trim()), $options: 'i' };
+    }
+
+    if (postedBy && mongoose.Types.ObjectId.isValid(postedBy)) {
+      query.postedBy = postedBy;
+    }
+
     if (search) {
+      const safeSearch = escapeRegex(search.trim());
       query.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { location: { $regex: search, $options: 'i' } },
+        { title: { $regex: safeSearch, $options: 'i' } },
+        { description: { $regex: safeSearch, $options: 'i' } },
+        { location: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 
-    const pageNum = parseInt(page, 10) || 1;
-    const limitNum = parseInt(limit, 10) || 10;
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100);
     const skip = (pageNum - 1) * limitNum;
 
-    const [items, total] = await Promise.all([
+    const [items, total, lostCount, foundCount, resolvedCount] = await Promise.all([
       Item.find(query)
         .populate('postedBy', 'name email phone avatar')
         .populate('claimedBy', 'name email')
@@ -88,15 +105,27 @@ export class ItemService {
         .skip(skip)
         .limit(limitNum),
       Item.countDocuments(query),
+      Item.countDocuments({ type: 'lost', status: 'open' }),
+      Item.countDocuments({ type: 'found', status: 'open' }),
+      Item.countDocuments({ status: { $in: ['claimed', 'resolved'] } }),
     ]);
+
+    const pages = Math.ceil(total / limitNum) || 1;
 
     return {
       items,
       pagination: {
         total,
+        totalItems: total,
         page: pageNum,
         limit: limitNum,
-        pages: Math.ceil(total / limitNum) || 1,
+        pages,
+        totalPages: pages,
+        stats: {
+          lostCount,
+          foundCount,
+          resolvedCount,
+        },
       },
     };
   }
@@ -134,10 +163,18 @@ export class ItemService {
       );
     }
 
-    Object.assign(item, updateData);
+    const allowedFields = ['title', 'description', 'category', 'type', 'location', 'date', 'status', 'images'];
+    for (const field of allowedFields) {
+      if (updateData[field] !== undefined) {
+        item[field] = updateData[field];
+      }
+    }
     await item.save();
 
-    return await item.populate('postedBy', 'name email phone avatar');
+    return await item.populate([
+      { path: 'postedBy', select: 'name email phone avatar' },
+      { path: 'claimedBy', select: 'name email' },
+    ]);
   }
 
   /**
@@ -158,6 +195,7 @@ export class ItemService {
       );
     }
 
+    await Claim.deleteMany({ item: itemId });
     await item.deleteOne();
     return { success: true, itemId };
   }

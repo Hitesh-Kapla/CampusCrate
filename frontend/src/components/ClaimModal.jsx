@@ -20,9 +20,9 @@ export const ClaimModal = ({ item, onClose, onSuccess }) => {
 
     try {
       const res = await api.claims.create({
-        itemId: item._id,
+        item: item._id,
         proofDescription,
-        proofImageUrl: proofImageUrl.trim() || undefined,
+        proofImages: proofImageUrl.trim() ? [proofImageUrl.trim()] : undefined,
       });
 
       if (res.success) {

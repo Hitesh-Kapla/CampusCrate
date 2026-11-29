@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Shield, Users, Package, FileCheck, AlertTriangle, CheckCircle, RefreshCw } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Shield, Users, Package, FileCheck, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { Toast } from '../components/Toast';
 
 export const AdminDashboard = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [stats, setStats] = useState(null);
@@ -13,8 +14,10 @@ export const AdminDashboard = () => {
   const [reportsList, setReportsList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
+  const [toast, setToast] = useState({ message: '', type: 'success' });
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user || (user.role !== 'admin' && user.role !== 'ADMIN')) {
       navigate('/');
       return;
@@ -48,10 +51,35 @@ export const AdminDashboard = () => {
     };
 
     loadAdminData();
-  }, [user]);
+  }, [user, authLoading]);
+
+  const handleReportStatus = async (reportId, status) => {
+    try {
+      const res = await api.reports.updateStatus(reportId, status);
+      if (res.success) {
+        setReportsList(prev => prev.map(r => r._id === reportId ? { ...r, status } : r));
+        setToast({ message: `Report marked as ${status}`, type: 'success' });
+      }
+    } catch (err) {
+      setToast({ message: err.message || 'Failed to update report status', type: 'error' });
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="flex-center py-20">
+        <div className="spinner"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-dashboard-page fade-in">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        onClose={() => setToast({ message: '', type: 'success' })}
+      />
       <div className="page-header">
         <div className="header-title-row">
           <div className="admin-badge">
@@ -74,7 +102,7 @@ export const AdminDashboard = () => {
             <div className="glass-card stat-card">
               <div className="stat-icon users-icon"><Users size={22} /></div>
               <div className="stat-info">
-                <span className="stat-val">{stats?.totalUsers || usersList.length || 0}</span>
+                <span className="stat-val">{stats?.users?.total ?? stats?.totalUsers ?? usersList.length ?? 0}</span>
                 <span className="stat-name">Registered Users</span>
               </div>
             </div>
@@ -82,7 +110,7 @@ export const AdminDashboard = () => {
             <div className="glass-card stat-card">
               <div className="stat-icon items-icon"><Package size={22} /></div>
               <div className="stat-info">
-                <span className="stat-val">{stats?.totalItems || 0}</span>
+                <span className="stat-val">{stats?.items?.total ?? stats?.totalItems ?? 0}</span>
                 <span className="stat-name">Total Items Logged</span>
               </div>
             </div>
@@ -90,7 +118,7 @@ export const AdminDashboard = () => {
             <div className="glass-card stat-card">
               <div className="stat-icon claims-icon"><FileCheck size={22} /></div>
               <div className="stat-info">
-                <span className="stat-val">{stats?.pendingClaims || 0}</span>
+                <span className="stat-val">{stats?.claims?.pending ?? stats?.pendingClaims ?? 0}</span>
                 <span className="stat-name">Pending Verification Claims</span>
               </div>
             </div>
@@ -98,7 +126,7 @@ export const AdminDashboard = () => {
             <div className="glass-card stat-card">
               <div className="stat-icon reports-icon"><AlertTriangle size={22} /></div>
               <div className="stat-info">
-                <span className="stat-val">{reportsList.length}</span>
+                <span className="stat-val">{stats?.reports?.total ?? reportsList.length ?? 0}</span>
                 <span className="stat-name">Abuse & Fraud Reports</span>
               </div>
             </div>
@@ -168,10 +196,11 @@ export const AdminDashboard = () => {
                   <thead>
                     <tr>
                       <th>Reason</th>
-                      <th>Description</th>
-                      <th>Target Listing</th>
+                      <th>Details</th>
+                      <th>Target</th>
                       <th>Reporter</th>
                       <th>Status</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -179,15 +208,53 @@ export const AdminDashboard = () => {
                       reportsList.map((r) => (
                         <tr key={r._id}>
                           <td><span className="badge badge-lost">{r.reason}</span></td>
-                          <td>{r.description}</td>
-                          <td>{r.targetId || 'Listing'}</td>
+                          <td>{r.details || r.description || '—'}</td>
+                          <td>
+                            {r.reportedItem?._id ? (
+                              <Link to={`/items/${r.reportedItem._id}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                                {r.reportedItem.title || 'View Item'}
+                              </Link>
+                            ) : r.reportedUser ? (
+                              <span>{r.reportedUser.name || r.reportedUser.email}</span>
+                            ) : (
+                              <span>{r.targetId || 'Listing'}</span>
+                            )}
+                          </td>
                           <td>{r.reporter?.name || 'Anonymous'}</td>
-                          <td><span className="badge badge-found">{r.status || 'PENDING'}</span></td>
+                          <td>
+                            <span className={`badge ${r.status === 'dismissed' ? 'badge-claimed' : r.status === 'reviewed' || r.status === 'actioned' ? 'badge-found' : 'badge-lost'}`}>
+                              {r.status || 'pending'}
+                            </span>
+                          </td>
+                          <td>
+                            {r.status === 'pending' ? (
+                              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-success btn-sm"
+                                  onClick={() => handleReportStatus(r._id, 'reviewed')}
+                                  title="Mark Reviewed"
+                                >
+                                  <CheckCircle size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => handleReportStatus(r._id, 'dismissed')}
+                                  title="Dismiss"
+                                >
+                                  <XCircle size={13} />
+                                </button>
+                              </div>
+                            ) : (
+                              <span style={{ color: 'var(--text-dim)', fontSize: '0.8rem' }}>Done</span>
+                            )}
+                          </td>
                         </tr>
                       ))
                     ) : (
                       <tr>
-                        <td colSpan="5" className="text-center py-4">No abuse reports flagged.</td>
+                        <td colSpan="6" className="text-center py-4">No abuse reports flagged.</td>
                       </tr>
                     )}
                   </tbody>

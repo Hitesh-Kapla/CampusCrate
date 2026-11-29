@@ -31,3 +31,15 @@ export const getReports = asyncHandler(async (req, res) => {
     .status(HTTP_STATUS.OK)
     .json(new ApiResponse(HTTP_STATUS.OK, reports, 'Reports retrieved successfully'));
 });
+
+/**
+ * @route PATCH /api/v1/reports/:id/status
+ * @desc Update report moderation status
+ * @access Private/Admin
+ */
+export const updateReportStatus = asyncHandler(async (req, res) => {
+  const report = await ReportService.updateReportStatus(req.params.id, req.body.status);
+  return res
+    .status(HTTP_STATUS.OK)
+    .json(new ApiResponse(HTTP_STATUS.OK, report, 'Report status updated successfully'));
+});

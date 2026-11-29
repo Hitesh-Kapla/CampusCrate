@@ -13,7 +13,7 @@ export class ClaimService {
   /**
    * File a claim on a found item.
    */
-  static async createClaim({ item: itemId, proofDescription, proofImages }, claimantId) {
+  static async createClaim({ item: itemId, proofDescription, proofImages, proofImageUrl }, claimantId) {
     const targetItem = await Item.findById(itemId);
 
     if (!targetItem) {
@@ -47,15 +47,23 @@ export class ClaimService {
       );
     }
 
+    const normalizedProofImages = Array.isArray(proofImages)
+      ? proofImages.filter(Boolean)
+      : proofImages
+        ? [proofImages]
+        : proofImageUrl
+          ? [proofImageUrl]
+          : [];
+
     const claim = await Claim.create({
       item: itemId,
       claimant: claimantId,
       proofDescription,
-      proofImages: proofImages || [],
+      proofImages: normalizedProofImages,
     });
 
     return await claim.populate([
-      { path: 'item', select: 'title description type status category location' },
+      { path: 'item', select: 'title description type status category location postedBy' },
       { path: 'claimant', select: 'name email phone' },
     ]);
   }
@@ -92,6 +100,10 @@ export class ClaimService {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Claim not found');
     }
 
+    if (!claim.item) {
+      throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Associated item no longer exists');
+    }
+
     // Only item poster or admin can review claims
     if (
       claim.item.postedBy.toString() !== user._id.toString() &&
@@ -103,20 +115,41 @@ export class ClaimService {
       );
     }
 
+    if (claim.status !== 'pending') {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        `This claim has already been ${claim.status}`
+      );
+    }
+
     claim.status = status;
     if (adminNotes) {
       claim.adminNotes = adminNotes;
     }
     await claim.save();
 
-    // If claim approved, mark item as claimed
+    // If claim approved, mark item as claimed and reject competing pending claims
     if (status === 'approved') {
       await Item.findByIdAndUpdate(claim.item._id, {
         status: 'claimed',
         claimedBy: claim.claimant,
       });
+      await Claim.updateMany(
+        {
+          item: claim.item._id,
+          _id: { $ne: claim._id },
+          status: 'pending',
+        },
+        {
+          status: 'rejected',
+          adminNotes: 'Another claim on this item was approved',
+        }
+      );
     }
 
-    return claim;
+    return await claim.populate([
+      { path: 'item', select: 'title category type status location postedBy' },
+      { path: 'claimant', select: 'name email phone' },
+    ]);
   }
 }

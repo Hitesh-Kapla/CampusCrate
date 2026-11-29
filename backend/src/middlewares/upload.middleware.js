@@ -6,11 +6,24 @@
 
 import multer from 'multer';
 import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { ApiError } from '../utils/ApiError.js';
+import { HTTP_STATUS } from '../utils/constants.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadsDir = path.join(__dirname, '../uploads');
+
+// Ensure upload directory exists
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
 // Configure temporary disk storage for uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, './src/uploads');
+    cb(null, uploadsDir);
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
@@ -24,7 +37,7 @@ const fileFilter = (req, file, cb) => {
   if (file.mimetype.startsWith('image/')) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files are allowed!'), false);
+    cb(new ApiError(HTTP_STATUS.BAD_REQUEST, 'Only image files are allowed!'), false);
   }
 };
 

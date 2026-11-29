@@ -20,10 +20,9 @@ export const ReportModal = ({ item, onClose, onSuccess }) => {
 
     try {
       const res = await api.reports.create({
-        targetType: 'Item',
-        targetId: item._id,
+        reportedItem: item._id,
         reason,
-        description,
+        details: description,
       });
 
       if (res.success) {

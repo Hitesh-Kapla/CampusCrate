@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { PlusCircle, Upload, MapPin, Tag, Calendar, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { PlusCircle, Upload, AlertCircle, X, Lock } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Toast } from '../components/Toast';
 
 export const ReportItem = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [type, setType] = useState('lost');
@@ -24,7 +24,17 @@ export const ReportItem = () => {
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
-      setImageFile(e.target.files[0]);
+      const file = e.target.files[0];
+      if (!file.type.startsWith('image/')) {
+        setError('Please select a valid image file (PNG, JPG, WebP, etc.).');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        setError('Image file size must be 5MB or less.');
+        return;
+      }
+      setError(null);
+      setImageFile(file);
     }
   };
 
@@ -49,25 +59,26 @@ export const ReportItem = () => {
       // If user selected a local file upload
       if (imageFile) {
         const formData = new FormData();
-        formData.append('title', title);
+        formData.append('title', title.trim());
         formData.append('type', type);
         formData.append('category', category);
-        formData.append('location', location);
+        formData.append('location', location.trim());
         formData.append('date', date);
-        formData.append('description', description);
+        formData.append('description', description.trim());
         formData.append('image', imageFile);
 
         res = await api.items.create(formData);
       } else {
         // Standard JSON payload
+        const trimmedUrl = imageUrlInput.trim();
         res = await api.items.create({
-          title,
+          title: title.trim(),
           type,
           category,
-          location,
+          location: location.trim(),
           date,
-          description,
-          imageUrl: imageUrlInput.trim() || undefined,
+          description: description.trim(),
+          images: trimmedUrl ? [trimmedUrl] : undefined,
         });
       }
 
@@ -80,7 +91,7 @@ export const ReportItem = () => {
           } else {
             navigate('/items');
           }
-        }, 1200);
+        }, 800);
       }
     } catch (err) {
       setError(err.message || 'Failed to create item listing.');
@@ -101,6 +112,18 @@ export const ReportItem = () => {
         <h1 className="page-title">Report a Belonging</h1>
         <p className="page-sub">Post details about a lost or found item to notify the campus community.</p>
       </div>
+
+      {!authLoading && !user && (
+        <div className="glass-card auth-notice-banner">
+          <div className="auth-notice-text">
+            <Lock size={18} />
+            <span>Please sign in to your CampusCrate account before submitting a listing.</span>
+          </div>
+          <Link to="/login" className="btn btn-primary btn-sm">
+            Sign In
+          </Link>
+        </div>
+      )}
 
       <div className="glass-card report-form-card">
         {/* Status Selector Tabs */}
@@ -207,6 +230,16 @@ export const ReportItem = () => {
                   style={{ display: 'none' }}
                 />
               </label>
+              {imageFile && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setImageFile(null)}
+                  title="Remove selected file"
+                >
+                  <X size={14} />
+                </button>
+              )}
               <span className="or-divider">or</span>
               <input
                 type="url"
@@ -312,6 +345,22 @@ export const ReportItem = () => {
           margin-top: 1rem;
         }
         .my-4 { margin-top: 1rem; margin-bottom: 1rem; }
+        .auth-notice-banner {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 1rem;
+          padding: 1rem 1.25rem;
+          border-color: var(--border-highlight);
+          background: rgba(99, 102, 241, 0.1);
+        }
+        .auth-notice-text {
+          display: flex;
+          align-items: center;
+          gap: 0.6rem;
+          color: var(--text-main);
+          font-size: 0.9rem;
+        }
 
         @media (max-width: 640px) {
           .form-row, .image-upload-options {

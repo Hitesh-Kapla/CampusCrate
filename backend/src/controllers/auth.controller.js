@@ -29,6 +29,7 @@ export const register = asyncHandler(async (req, res) => {
     email,
     password,
     role,
+    studentId: req.body.studentId,
     phone,
   });
 

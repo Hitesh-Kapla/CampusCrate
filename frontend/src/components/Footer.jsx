@@ -49,7 +49,7 @@ export const Footer = () => {
       <div className="footer-bottom">
         <div className="footer-bottom-container">
           <p>© {new Date().getFullYear()} CampusCrate System. Designed for modern campus management.</p>
-          <p className="credit">Built with <Heart size={14} color="#ec4899" inline="true" /> for College Campuses</p>
+          <p className="credit">Built with <Heart size={14} color="#ec4899" /> for College Campuses</p>
         </div>
       </div>
 

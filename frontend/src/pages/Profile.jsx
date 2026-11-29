@@ -6,13 +6,14 @@ import { api } from '../services/api';
 import { ItemCard } from '../components/ItemCard';
 
 export const Profile = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [myItems, setMyItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       navigate('/login');
       return;
@@ -21,11 +22,13 @@ export const Profile = () => {
     const fetchMyActivity = async () => {
       setLoading(true);
       try {
-        const res = await api.items.getAll({ limit: 50 });
+        const res = await api.items.getAll({ postedBy: user._id, limit: 50 });
         if (res.success && res.data) {
           const allItems = Array.isArray(res.data) ? res.data : (res.data.items || []);
-          // Filter items where user is reporter
-          const userItems = allItems.filter(i => i.reporter?._id === user._id || i.reporter === user._id);
+          const userItems = allItems.filter(i => {
+            const posterId = i.postedBy?._id || i.postedBy || i.reporter?._id || i.reporter;
+            return posterId === user._id;
+          });
           setMyItems(userItems);
         }
       } catch (err) {
@@ -36,7 +39,15 @@ export const Profile = () => {
     };
 
     fetchMyActivity();
-  }, [user]);
+  }, [user, authLoading]);
+
+  if (authLoading) {
+    return (
+      <div className="flex-center py-20">
+        <div className="spinner"></div>
+      </div>
+    );
+  }
 
   if (!user) return null;
 

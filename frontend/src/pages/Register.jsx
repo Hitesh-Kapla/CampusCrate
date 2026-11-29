@@ -118,7 +118,7 @@ export const Register = () => {
               onChange={(e) => setRole(e.target.value)}
             >
               <option value="student">Student</option>
-              <option value="staff">Staff / Faculty</option>
+              <option value="faculty">Staff / Faculty</option>
               <option value="admin">Administrator / Security</option>
             </select>
           </div>

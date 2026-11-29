@@ -19,11 +19,18 @@ export class ReportService {
       );
     }
 
+    if (!reason || !String(reason).trim()) {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Report reason is required'
+      );
+    }
+
     const report = await Report.create({
       reporter: reporterId,
       reportedItem: reportedItem || null,
       reportedUser: reportedUser || null,
-      reason,
+      reason: String(reason).trim(),
       details: details || '',
     });
 
@@ -43,5 +50,33 @@ export class ReportService {
       .populate('reportedItem', 'title category')
       .populate('reportedUser', 'name email')
       .sort({ createdAt: -1 });
+  }
+
+  /**
+   * Update moderation status of a report.
+   */
+  static async updateReportStatus(reportId, status) {
+    const allowed = ['pending', 'reviewed', 'dismissed', 'actioned'];
+    if (!allowed.includes(status)) {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        `Invalid report status. Must be one of: ${allowed.join(', ')}`
+      );
+    }
+
+    const report = await Report.findByIdAndUpdate(
+      reportId,
+      { status },
+      { new: true, runValidators: true }
+    )
+      .populate('reporter', 'name email')
+      .populate('reportedItem', 'title category')
+      .populate('reportedUser', 'name email');
+
+    if (!report) {
+      throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Report not found');
+    }
+
+    return report;
   }
 }

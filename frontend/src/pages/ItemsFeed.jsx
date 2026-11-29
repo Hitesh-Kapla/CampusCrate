@@ -17,20 +17,33 @@ export const ItemsFeed = () => {
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, totalItems: 0 });
 
-  const fetchItems = async (page = 1) => {
+  const fetchItems = async (page = 1, activeFilters = null) => {
     setLoading(true);
     try {
+      const f = activeFilters || {
+        search: searchParams.get('search') || '',
+        type: searchParams.get('type') || '',
+        category: searchParams.get('category') || '',
+        location: searchParams.get('location') || '',
+      };
+
       const params = { page, limit: 12 };
-      if (search) params.search = search;
-      if (type) params.type = type;
-      if (category) params.category = category;
-      if (location) params.location = location;
+      if (f.search) params.search = f.search;
+      if (f.type) params.type = f.type;
+      if (f.category) params.category = f.category;
+      if (f.location) params.location = f.location;
 
       const res = await api.items.getAll(params);
       if (res.success && res.data) {
-        setItems(res.data.items || res.data || []);
-        if (res.data.pagination) {
-          setPagination(res.data.pagination);
+        const list = Array.isArray(res.data) ? res.data : (res.data.items || []);
+        setItems(list);
+        const pag = res.pagination || res.data.pagination;
+        if (pag) {
+          setPagination({
+            page: pag.page || page,
+            totalPages: pag.totalPages || pag.pages || 1,
+            totalItems: pag.totalItems ?? pag.total ?? list.length,
+          });
         }
       }
     } catch (err) {
@@ -41,7 +54,17 @@ export const ItemsFeed = () => {
   };
 
   useEffect(() => {
-    fetchItems(1);
+    const urlFilters = {
+      search: searchParams.get('search') || '',
+      type: searchParams.get('type') || '',
+      category: searchParams.get('category') || '',
+      location: searchParams.get('location') || '',
+    };
+    setSearch(urlFilters.search);
+    setType(urlFilters.type);
+    setCategory(urlFilters.category);
+    setLocation(urlFilters.location);
+    fetchItems(1, urlFilters);
   }, [searchParams]);
 
   const handleFilterApply = (e) => {
