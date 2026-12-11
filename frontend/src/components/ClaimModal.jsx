@@ -26,7 +26,7 @@ export const ClaimModal = ({ item, onClose, onSuccess }) => {
       });
 
       if (res.success) {
-        onSuccess('Claim submitted successfully! The item owner will review your verification proof.');
+        onSuccess('Claim submitted successfully! The CampusCrate admin team will review your verification proof.');
         onClose();
       }
     } catch (err) {

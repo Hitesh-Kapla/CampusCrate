@@ -37,6 +37,9 @@ export const Login = () => {
     if (type === 'admin') {
       setEmail('admin@campuscrate.edu');
       setPassword('AdminPass123!');
+    } else if (type === 'teacher') {
+      setEmail('teacher@campuscrate.edu');
+      setPassword('TeacherPass123!');
     } else {
       setEmail('student@campuscrate.edu');
       setPassword('StudentPass123!');
@@ -115,10 +118,13 @@ export const Login = () => {
           </div>
           <div className="demo-btns">
             <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={() => handleQuickDemo('student')}>
-              Fill Student Demo
+              Student
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={() => handleQuickDemo('teacher')}>
+              Teacher
             </button>
             <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={() => handleQuickDemo('admin')}>
-              Fill Admin Demo
+              Admin
             </button>
           </div>
         </div>

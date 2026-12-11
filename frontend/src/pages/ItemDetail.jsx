@@ -211,7 +211,7 @@ export const ItemDetail = () => {
 
           {/* Action Buttons */}
           <div className="detail-actions">
-            {!isOwner && (
+            {!isOwner && !isAdmin && (
               <>
                 <button
                   className="btn btn-primary btn-lg flex-1"
@@ -259,7 +259,7 @@ export const ItemDetail = () => {
                   </p>
                 )}
                 <div className="owner-actions-wrap">
-                  {item.status !== 'resolved' && (
+                  {normalizedStatus === 'claimed' && item.status !== 'resolved' && (
                     <button
                       className="btn btn-success"
                       onClick={handleResolveStatus}

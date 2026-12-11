@@ -13,7 +13,21 @@ export class ClaimService {
   /**
    * File a claim on a found item.
    */
-  static async createClaim({ item: itemId, proofDescription, proofImages, proofImageUrl }, claimantId) {
+  static async createClaim({ item: itemId, proofDescription, proofImages, proofImageUrl }, claimantId, claimantRole) {
+    if (claimantRole === 'admin') {
+      throw new ApiError(
+        HTTP_STATUS.FORBIDDEN,
+        'Administrators review claims and cannot submit ownership claims'
+      );
+    }
+
+    if (!['student', 'faculty'].includes(claimantRole)) {
+      throw new ApiError(
+        HTTP_STATUS.FORBIDDEN,
+        'Only students or faculty members can submit ownership claims'
+      );
+    }
+
     const targetItem = await Item.findById(itemId);
 
     if (!targetItem) {
@@ -96,6 +110,13 @@ export class ClaimService {
    * Approve or reject a submitted claim.
    */
   static async updateClaimStatus(claimId, status, adminNotes, user) {
+    if (!['approved', 'rejected'].includes(status)) {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Claim status must be approved or rejected'
+      );
+    }
+
     const claim = await Claim.findById(claimId).populate('item');
 
     if (!claim) {
@@ -106,14 +127,19 @@ export class ClaimService {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Associated item no longer exists');
     }
 
-    // Only item poster or admin can review claims
-    if (
-      claim.item.postedBy.toString() !== user._id.toString() &&
-      user.role !== 'admin'
-    ) {
+    if (claim.item.status !== 'open') {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        'This claim cannot be reviewed because the item is no longer open'
+      );
+    }
+
+    // Claim verification is a privileged campus-administration operation.
+    // Item posters can submit listings, but cannot approve ownership themselves.
+    if (user.role !== 'admin') {
       throw new ApiError(
         HTTP_STATUS.FORBIDDEN,
-        'Not authorized to review this claim'
+        'Only an administrator can approve or reject a claim'
       );
     }
 

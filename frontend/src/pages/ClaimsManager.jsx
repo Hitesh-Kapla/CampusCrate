@@ -147,7 +147,7 @@ export const ClaimsManager = () => {
           onClick={() => handleTabChange('received')}
         >
           <FileCheck size={18} />
-          <span>Claims on My Reported Items ({receivedClaims.length})</span>
+          <span>{isAdmin ? `All Campus Claims (${receivedClaims.length})` : `Claims on My Reported Items (${receivedClaims.length})`}</span>
         </button>
 
         <button
@@ -247,7 +247,7 @@ export const ClaimsManager = () => {
               </div>
 
               {/* Action Buttons for Received Claims */}
-              {activeTab === 'received' && (claim.status || '').toLowerCase() === 'pending' && (
+              {isAdmin && activeTab === 'received' && (claim.status || '').toLowerCase() === 'pending' && (
                 <div className="claim-actions">
                   <button
                     className="btn btn-danger btn-sm"
@@ -278,7 +278,9 @@ export const ClaimsManager = () => {
           <p>
             {activeTab === 'sent'
               ? 'You have not submitted any ownership verification claims yet. Open another user’s item listing and click "Claim Ownership" to submit proof.'
-              : 'You have no received ownership claims yet. When another campus member submits a claim on one of your posted items, it will appear here.'}
+              : isAdmin
+                ? 'No pending or resolved claim records are available.'
+                : 'You have no received ownership claims here. You cannot approve claims on your own listings; a CampusCrate administrator must verify them.'}
           </p>
           <Link to="/items" className="btn btn-secondary mt-4">
             Browse Belongings Directory

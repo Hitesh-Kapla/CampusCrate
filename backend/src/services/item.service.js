@@ -7,6 +7,7 @@
 import mongoose from 'mongoose';
 import { Item } from '../models/Item.js';
 import { Claim } from '../models/Claim.js';
+import { Report } from '../models/Report.js';
 import { ApiError } from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../utils/constants.js';
 
@@ -196,6 +197,18 @@ export class ItemService {
           'Claimed items cannot be reopened directly'
         );
       }
+      if (item.status === 'resolved' && updateData.status === 'open') {
+        throw new ApiError(
+          HTTP_STATUS.BAD_REQUEST,
+          'Resolved items cannot be reopened directly'
+        );
+      }
+      if (updateData.status === 'resolved' && item.status !== 'claimed') {
+        throw new ApiError(
+          HTTP_STATUS.BAD_REQUEST,
+          'An item must be claimed and handed over before it can be resolved'
+        );
+      }
     }
 
     const allowedFields = ['title', 'description', 'category', 'type', 'location', 'date', 'status', 'images'];
@@ -233,7 +246,10 @@ export class ItemService {
       );
     }
 
-    await Claim.deleteMany({ item: itemId });
+    await Promise.all([
+      Claim.deleteMany({ item: itemId }),
+      Report.deleteMany({ reportedItem: itemId }),
+    ]);
     await item.deleteOne();
     return { success: true, itemId };
   }

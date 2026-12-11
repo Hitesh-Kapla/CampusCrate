@@ -14,7 +14,7 @@ import { HTTP_STATUS } from '../utils/constants.js';
  * @access Private
  */
 export const createClaim = asyncHandler(async (req, res) => {
-  const claim = await ClaimService.createClaim(req.body, req.user._id);
+  const claim = await ClaimService.createClaim(req.body, req.user._id, req.user.role);
   return res
     .status(HTTP_STATUS.CREATED)
     .json(new ApiResponse(HTTP_STATUS.CREATED, claim, 'Claim submitted successfully'));
