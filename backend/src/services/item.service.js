@@ -12,6 +12,14 @@ import { HTTP_STATUS } from '../utils/constants.js';
 
 const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const isSafeUrl = (url) => {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) || trimmed.startsWith('/uploads/');
+};
+
+const sanitizeImages = (list) => list.map((u) => String(u).trim()).filter(isSafeUrl);
+
 export class ItemService {
   /**
    * Create a new Lost/Found item posting.
@@ -25,11 +33,11 @@ export class ItemService {
       images.push(imagePath);
     } else if (itemData.images) {
       if (Array.isArray(itemData.images)) {
-        images.push(...itemData.images.filter(Boolean));
-      } else if (typeof itemData.images === 'string' && itemData.images.trim()) {
+        images.push(...sanitizeImages(itemData.images));
+      } else if (typeof itemData.images === 'string' && isSafeUrl(itemData.images)) {
         images.push(itemData.images.trim());
       }
-    } else if (itemData.imageUrl && typeof itemData.imageUrl === 'string' && itemData.imageUrl.trim()) {
+    } else if (itemData.imageUrl && isSafeUrl(itemData.imageUrl)) {
       images.push(itemData.imageUrl.trim());
     }
 
@@ -44,7 +52,7 @@ export class ItemService {
       postedBy: userId,
     });
 
-    return await item.populate('postedBy', 'name email phone avatar');
+    return await item.populate('postedBy', 'name email phone avatar role');
   }
 
   /**
@@ -73,7 +81,15 @@ export class ItemService {
     }
 
     if (status) {
-      query.status = status;
+      const statuses = String(status)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (statuses.length > 1) {
+        query.status = { $in: statuses };
+      } else if (statuses.length === 1) {
+        query.status = statuses[0];
+      }
     }
 
     if (location) {
@@ -99,8 +115,8 @@ export class ItemService {
 
     const [items, total, lostCount, foundCount, resolvedCount] = await Promise.all([
       Item.find(query)
-        .populate('postedBy', 'name email phone avatar')
-        .populate('claimedBy', 'name email')
+        .populate('postedBy', 'name avatar role')
+        .populate('claimedBy', 'name')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limitNum),
@@ -133,10 +149,14 @@ export class ItemService {
   /**
    * Fetch item details by item ID.
    */
-  static async getItemById(itemId) {
+  static async getItemById(itemId, isAuthenticated = false) {
+    const posterFields = isAuthenticated
+      ? 'name email phone avatar role'
+      : 'name avatar role';
+
     const item = await Item.findById(itemId)
-      .populate('postedBy', 'name email phone avatar')
-      .populate('claimedBy', 'name email');
+      .populate('postedBy', posterFields)
+      .populate('claimedBy', isAuthenticated ? 'name email' : 'name');
 
     if (!item) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Item not found');
@@ -163,16 +183,34 @@ export class ItemService {
       );
     }
 
+    if (updateData.status !== undefined) {
+      if (updateData.status === 'claimed') {
+        throw new ApiError(
+          HTTP_STATUS.BAD_REQUEST,
+          'Items can only become claimed by approving a verification claim'
+        );
+      }
+      if (item.status === 'claimed' && updateData.status === 'open') {
+        throw new ApiError(
+          HTTP_STATUS.BAD_REQUEST,
+          'Claimed items cannot be reopened directly'
+        );
+      }
+    }
+
     const allowedFields = ['title', 'description', 'category', 'type', 'location', 'date', 'status', 'images'];
     for (const field of allowedFields) {
       if (updateData[field] !== undefined) {
-        item[field] = updateData[field];
+        item[field] =
+          field === 'images' && Array.isArray(updateData[field])
+            ? sanitizeImages(updateData[field])
+            : updateData[field];
       }
     }
     await item.save();
 
     return await item.populate([
-      { path: 'postedBy', select: 'name email phone avatar' },
+      { path: 'postedBy', select: 'name email phone avatar role' },
       { path: 'claimedBy', select: 'name email' },
     ]);
   }

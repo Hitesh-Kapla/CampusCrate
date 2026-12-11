@@ -47,13 +47,15 @@ export class ClaimService {
       );
     }
 
-    const normalizedProofImages = Array.isArray(proofImages)
-      ? proofImages.filter(Boolean)
+    const isSafeUrl = (u) => typeof u === 'string' && (/^https?:\/\//i.test(u.trim()) || u.trim().startsWith('/uploads/'));
+    const rawProofImages = Array.isArray(proofImages)
+      ? proofImages
       : proofImages
         ? [proofImages]
         : proofImageUrl
           ? [proofImageUrl]
           : [];
+    const normalizedProofImages = rawProofImages.map((u) => String(u).trim()).filter(isSafeUrl);
 
     const claim = await Claim.create({
       item: itemId,

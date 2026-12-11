@@ -99,37 +99,45 @@ export const AdminDashboard = () => {
         <>
           {/* Stats Bar */}
           <div className="stats-grid">
-            <div className="glass-card stat-card">
+            <button
+              type="button"
+              className="glass-card stat-card stat-card-btn"
+              onClick={() => setActiveTab('overview')}
+            >
               <div className="stat-icon users-icon"><Users size={22} /></div>
               <div className="stat-info">
                 <span className="stat-val">{stats?.users?.total ?? stats?.totalUsers ?? usersList.length ?? 0}</span>
                 <span className="stat-name">Registered Users</span>
               </div>
-            </div>
+            </button>
 
-            <div className="glass-card stat-card">
+            <Link to="/items" className="glass-card stat-card stat-card-btn">
               <div className="stat-icon items-icon"><Package size={22} /></div>
               <div className="stat-info">
                 <span className="stat-val">{stats?.items?.total ?? stats?.totalItems ?? 0}</span>
                 <span className="stat-name">Total Items Logged</span>
               </div>
-            </div>
+            </Link>
 
-            <div className="glass-card stat-card">
+            <Link to="/claims" className="glass-card stat-card stat-card-btn">
               <div className="stat-icon claims-icon"><FileCheck size={22} /></div>
               <div className="stat-info">
                 <span className="stat-val">{stats?.claims?.pending ?? stats?.pendingClaims ?? 0}</span>
                 <span className="stat-name">Pending Verification Claims</span>
               </div>
-            </div>
+            </Link>
 
-            <div className="glass-card stat-card">
+            <button
+              type="button"
+              className="glass-card stat-card stat-card-btn"
+              onClick={() => setActiveTab('reports')}
+            >
               <div className="stat-icon reports-icon"><AlertTriangle size={22} /></div>
               <div className="stat-info">
                 <span className="stat-val">{stats?.reports?.total ?? reportsList.length ?? 0}</span>
                 <span className="stat-name">Abuse & Fraud Reports</span>
               </div>
-            </div>
+            </button>
           </div>
 
           {/* Navigation Sub-tabs */}
@@ -295,6 +303,16 @@ export const AdminDashboard = () => {
           align-items: center;
           gap: 1rem;
         }
+        .stat-card-btn {
+          cursor: pointer;
+          text-align: left;
+          width: 100%;
+          font-family: inherit;
+        }
+        .stat-card-btn:hover {
+          transform: translateY(-3px);
+          border-color: var(--primary);
+        }
         .stat-icon {
           width: 48px;
           height: 48px;
@@ -308,6 +326,11 @@ export const AdminDashboard = () => {
         .claims-icon { background: rgba(139, 92, 246, 0.15); color: #c4b5fd; }
         .reports-icon { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
 
+        .stat-info {
+          display: flex;
+          flex-direction: column;
+          gap: 0.25rem;
+        }
         .stat-val {
           font-family: var(--font-heading);
           font-size: 1.6rem;

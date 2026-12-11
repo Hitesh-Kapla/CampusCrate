@@ -46,7 +46,7 @@ export const getItems = asyncHandler(async (req, res) => {
  * @access Public
  */
 export const getItemById = asyncHandler(async (req, res) => {
-  const item = await ItemService.getItemById(req.params.id);
+  const item = await ItemService.getItemById(req.params.id, Boolean(req.user));
   return res
     .status(HTTP_STATUS.OK)
     .json(

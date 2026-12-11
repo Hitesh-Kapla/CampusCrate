@@ -24,6 +24,11 @@ export const registerValidator = [
     .withMessage('Password is required')
     .isLength({ min: 6 })
     .withMessage('Password must be at least 6 characters long'),
+  body('role')
+    .optional()
+    .trim()
+    .isIn(['student', 'faculty'])
+    .withMessage('Self-registration only allows student or faculty roles'),
 ];
 
 export const loginValidator = [

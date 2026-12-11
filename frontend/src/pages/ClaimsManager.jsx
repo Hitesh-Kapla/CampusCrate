@@ -1,27 +1,46 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { FileCheck, ShieldCheck, Check, XCircle, Clock, AlertCircle, ExternalLink, Package } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FileCheck, ShieldCheck, Check, XCircle, Clock, ExternalLink, Package, CheckCircle2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { Toast } from '../components/Toast';
+import { ItemCard } from '../components/ItemCard';
 
 export const ClaimsManager = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('received'); // 'received' | 'sent'
+  const initialTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(
+    ['received', 'sent', 'resolved'].includes(initialTab) ? initialTab : 'received'
+  );
   const [claims, setClaims] = useState([]);
+  const [resolvedItems, setResolvedItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [updatingId, setUpdatingId] = useState(null);
 
-  const fetchClaims = async () => {
+  const fetchClaimsAndResolved = async () => {
     setLoading(true);
     try {
-      const res = await api.claims.getAll();
-      if (res.success && res.data) {
-        const claimsList = Array.isArray(res.data) ? res.data : (res.data.claims || []);
+      const [claimsRes, resolvedRes] = await Promise.allSettled([
+        api.claims.getAll(),
+        api.items.getAll({ status: 'claimed,resolved', limit: 50 }),
+      ]);
+
+      if (claimsRes.status === 'fulfilled' && claimsRes.value.success && claimsRes.value.data) {
+        const claimsList = Array.isArray(claimsRes.value.data)
+          ? claimsRes.value.data
+          : (claimsRes.value.data.claims || []);
         setClaims(claimsList);
+      }
+
+      if (resolvedRes.status === 'fulfilled' && resolvedRes.value.success && resolvedRes.value.data) {
+        const itemsList = Array.isArray(resolvedRes.value.data)
+          ? resolvedRes.value.data
+          : (resolvedRes.value.data.items || []);
+        setResolvedItems(itemsList);
       }
     } catch (err) {
       console.error('Failed to load claims:', err);
@@ -37,8 +56,20 @@ export const ClaimsManager = () => {
       return;
     }
 
-    fetchClaims();
+    fetchClaimsAndResolved();
   }, [user, authLoading]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (['received', 'sent', 'resolved'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab });
+  };
 
   const handleUpdateStatus = async (claimId, newStatus) => {
     setUpdatingId(claimId);
@@ -46,7 +77,7 @@ export const ClaimsManager = () => {
       const res = await api.claims.updateStatus(claimId, newStatus);
       if (res.success) {
         setToast({ message: `Claim ${newStatus} successfully`, type: 'success' });
-        await fetchClaims();
+        await fetchClaimsAndResolved();
       }
     } catch (err) {
       setToast({ message: err.message || 'Failed to update claim status.', type: 'error' });
@@ -56,20 +87,34 @@ export const ClaimsManager = () => {
   };
 
   const isAdmin = user?.role === 'admin' || user?.role === 'ADMIN';
+  const currentUserId = user?._id ? String(user._id) : '';
 
-  const filteredClaims = claims.filter(claim => {
-    const claimantId = claim.claimant?._id || claim.claimant;
-    const posterId =
+  const receivedClaims = claims.filter((claim) => {
+    const claimantId = String(claim.claimant?._id || claim.claimant || '');
+    const posterId = String(
       claim.item?.postedBy?._id ||
       claim.item?.postedBy ||
       claim.item?.reporter?._id ||
-      claim.item?.reporter;
-
-    if (activeTab === 'sent') {
-      return claimantId === user?._id;
-    }
-    return posterId === user?._id || (isAdmin && claimantId !== user?._id);
+      claim.item?.reporter ||
+      ''
+    );
+    return posterId === currentUserId || (isAdmin && claimantId !== currentUserId);
   });
+
+  const sentClaims = claims.filter((claim) => {
+    const claimantId = String(claim.claimant?._id || claim.claimant || '');
+    return claimantId === currentUserId;
+  });
+
+  const visibleResolvedItems = isAdmin
+    ? resolvedItems
+    : resolvedItems.filter((item) => {
+        const posterId = String(item.postedBy?._id || item.postedBy || item.reporter?._id || item.reporter || '');
+        const claimerId = String(item.claimedBy?._id || item.claimedBy || '');
+        return posterId === currentUserId || claimerId === currentUserId;
+      });
+
+  const filteredClaims = activeTab === 'sent' ? sentClaims : receivedClaims;
 
   const getStatusBadge = (statusStr) => {
     switch (statusStr?.toUpperCase()) {
@@ -92,33 +137,58 @@ export const ClaimsManager = () => {
 
       <div className="page-header">
         <h1 className="page-title">Ownership Verification Claims</h1>
-        <p className="page-sub">Review claims submitted to prove ownership of lost and found belongings.</p>
+        <p className="page-sub">Review claims submitted to prove ownership and track resolved belongings.</p>
       </div>
 
       {/* Tabs */}
       <div className="glass-card tab-bar">
         <button
           className={`tab-item ${activeTab === 'received' ? 'active' : ''}`}
-          onClick={() => setActiveTab('received')}
+          onClick={() => handleTabChange('received')}
         >
           <FileCheck size={18} />
-          <span>Claims on My Reported Items</span>
+          <span>Claims on My Reported Items ({receivedClaims.length})</span>
         </button>
 
         <button
           className={`tab-item ${activeTab === 'sent' ? 'active' : ''}`}
-          onClick={() => setActiveTab('sent')}
+          onClick={() => handleTabChange('sent')}
         >
           <ShieldCheck size={18} />
-          <span>Claims I Submitted</span>
+          <span>Claims I Submitted ({sentClaims.length})</span>
+        </button>
+
+        <button
+          className={`tab-item ${activeTab === 'resolved' ? 'active' : ''}`}
+          onClick={() => handleTabChange('resolved')}
+        >
+          <CheckCircle2 size={18} />
+          <span>Resolved Items ({visibleResolvedItems.length})</span>
         </button>
       </div>
 
-      {/* Claims List */}
+      {/* Content */}
       {loading ? (
         <div className="flex-center py-16">
           <div className="spinner"></div>
         </div>
+      ) : activeTab === 'resolved' ? (
+        visibleResolvedItems.length > 0 ? (
+          <div className="grid-cards">
+            {visibleResolvedItems.map((item) => (
+              <ItemCard key={item._id} item={item} />
+            ))}
+          </div>
+        ) : (
+          <div className="glass-card empty-state my-8">
+            <CheckCircle2 size={48} className="text-muted mb-3" />
+            <h3>No Resolved Items Yet</h3>
+            <p>Items you mark as resolved or hand over after claim approval will appear here.</p>
+            <Link to="/items?status=claimed,resolved" className="btn btn-secondary mt-4">
+              View All Campus Reunited Items
+            </Link>
+          </div>
+        )
       ) : filteredClaims.length > 0 ? (
         <div className="claims-grid">
           {filteredClaims.map((claim) => (
@@ -129,6 +199,11 @@ export const ClaimsManager = () => {
                   <Link to={`/items/${claim.item?._id || claim.item}`} className="claim-item-link">
                     {claim.item?.title || 'Belonging Listing'}
                   </Link>
+                  {claim.item?.status && claim.item.status !== 'open' && (
+                    <span className={`badge ${claim.item.status === 'resolved' ? 'badge-resolved' : 'badge-claimed'}`}>
+                      {claim.item.status}
+                    </span>
+                  )}
                 </div>
                 <div className="claim-status">
                   {getStatusBadge(claim.status)}
@@ -141,14 +216,22 @@ export const ClaimsManager = () => {
                   <p className="proof-text">{claim.proofDescription || 'No description provided.'}</p>
                 </div>
 
+                {claim.adminNotes && (
+                  <div className="proof-section">
+                    <span className="section-label">Review Notes:</span>
+                    <p className="proof-text">{claim.adminNotes}</p>
+                  </div>
+                )}
+
                 {(() => {
-                  const proofImgs = Array.isArray(claim.proofImages) && claim.proofImages.length > 0
+                  const isSafeUrl = (u) => typeof u === 'string' && (/^https?:\/\//i.test(u.trim()) || u.trim().startsWith('/uploads/'));
+                  const proofImgs = (Array.isArray(claim.proofImages) && claim.proofImages.length > 0
                     ? claim.proofImages
-                    : (claim.proofImageUrl ? [claim.proofImageUrl] : []);
+                    : (claim.proofImageUrl ? [claim.proofImageUrl] : [])).filter(isSafeUrl);
                   return proofImgs.length > 0 ? (
                     <div className="proof-image-link">
                       {proofImgs.map((imgUrl, idx) => (
-                        <a key={idx} href={imgUrl} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+                        <a key={idx} href={imgUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
                           <span>View Proof Image{proofImgs.length > 1 ? ` #${idx + 1}` : ''}</span>
                           <ExternalLink size={14} />
                         </a>
@@ -192,7 +275,11 @@ export const ClaimsManager = () => {
         <div className="glass-card empty-state my-8">
           <FileCheck size={48} className="text-muted mb-3" />
           <h3>No Verification Claims</h3>
-          <p>You have no {activeTab === 'sent' ? 'submitted' : 'received'} ownership claims to review.</p>
+          <p>
+            {activeTab === 'sent'
+              ? 'You have not submitted any ownership verification claims yet. Open another user’s item listing and click "Claim Ownership" to submit proof.'
+              : 'You have no received ownership claims yet. When another campus member submits a claim on one of your posted items, it will appear here.'}
+          </p>
           <Link to="/items" className="btn btn-secondary mt-4">
             Browse Belongings Directory
           </Link>
@@ -218,7 +305,7 @@ export const ClaimsManager = () => {
           gap: 0.5rem;
           padding: 0.85rem;
           background: transparent;
-          border: none;
+          border: 1px solid transparent;
           border-radius: var(--radius-md);
           color: var(--text-muted);
           font-weight: 600;
@@ -229,7 +316,7 @@ export const ClaimsManager = () => {
         .tab-item.active {
           background: rgba(99, 102, 241, 0.15);
           color: var(--primary);
-          border: 1px solid var(--border-highlight);
+          border-color: var(--border-highlight);
         }
         .claims-grid {
           display: flex;
@@ -248,11 +335,14 @@ export const ClaimsManager = () => {
           justify-content: space-between;
           border-bottom: 1px solid var(--border-color);
           padding-bottom: 0.85rem;
+          gap: 0.75rem;
+          flex-wrap: wrap;
         }
         .claim-item-title-wrap {
           display: flex;
           align-items: center;
           gap: 0.6rem;
+          flex-wrap: wrap;
         }
         .claim-item-link {
           font-size: 1.1rem;
@@ -292,6 +382,11 @@ export const ClaimsManager = () => {
           gap: 0.75rem;
           border-top: 1px solid var(--border-color);
           padding-top: 1rem;
+        }
+        @media (max-width: 768px) {
+          .tab-bar {
+            flex-direction: column;
+          }
         }
       `}</style>
     </div>

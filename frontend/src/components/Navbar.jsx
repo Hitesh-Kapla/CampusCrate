@@ -273,10 +273,22 @@ export const Navbar = () => {
         .mobile-drawer {
           display: none;
           flex-direction: column;
-          gap: 1rem;
-          padding: 1.5rem;
+          gap: 0.75rem;
+          padding: 1.25rem 1.5rem;
           background: var(--bg-dark);
           border-bottom: 1px solid var(--border-color);
+        }
+        .mobile-drawer a {
+          color: var(--text-muted);
+          font-weight: 500;
+          padding: 0.5rem 0.75rem;
+          border-radius: var(--radius-sm);
+          transition: var(--transition);
+        }
+        .mobile-drawer a:hover,
+        .mobile-drawer a.active {
+          color: var(--primary);
+          background: rgba(99, 102, 241, 0.12);
         }
         .w-full { width: 100%; }
         .mt-2 { margin-top: 0.5rem; }

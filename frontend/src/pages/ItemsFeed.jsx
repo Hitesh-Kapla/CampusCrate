@@ -11,6 +11,7 @@ export const ItemsFeed = () => {
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const [type, setType] = useState(searchParams.get('type') || '');
   const [category, setCategory] = useState(searchParams.get('category') || '');
+  const [status, setStatus] = useState(searchParams.get('status') || '');
   const [location, setLocation] = useState(searchParams.get('location') || '');
 
   const [items, setItems] = useState([]);
@@ -24,6 +25,7 @@ export const ItemsFeed = () => {
         search: searchParams.get('search') || '',
         type: searchParams.get('type') || '',
         category: searchParams.get('category') || '',
+        status: searchParams.get('status') || '',
         location: searchParams.get('location') || '',
       };
 
@@ -31,6 +33,7 @@ export const ItemsFeed = () => {
       if (f.search) params.search = f.search;
       if (f.type) params.type = f.type;
       if (f.category) params.category = f.category;
+      if (f.status) params.status = f.status;
       if (f.location) params.location = f.location;
 
       const res = await api.items.getAll(params);
@@ -58,14 +61,49 @@ export const ItemsFeed = () => {
       search: searchParams.get('search') || '',
       type: searchParams.get('type') || '',
       category: searchParams.get('category') || '',
+      status: searchParams.get('status') || '',
       location: searchParams.get('location') || '',
     };
     setSearch(urlFilters.search);
     setType(urlFilters.type);
     setCategory(urlFilters.category);
+    setStatus(urlFilters.status);
     setLocation(urlFilters.location);
     fetchItems(1, urlFilters);
   }, [searchParams]);
+
+  // Live auto-filter when user types in search/location or selects dropdowns
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const current = {
+        search: searchParams.get('search') || '',
+        type: searchParams.get('type') || '',
+        category: searchParams.get('category') || '',
+        status: searchParams.get('status') || '',
+        location: searchParams.get('location') || '',
+      };
+
+      if (
+        search === current.search &&
+        type === current.type &&
+        category === current.category &&
+        status === current.status &&
+        location === current.location
+      ) {
+        return;
+      }
+
+      const newParams = {};
+      if (search.trim()) newParams.search = search.trim();
+      if (type) newParams.type = type;
+      if (category) newParams.category = category;
+      if (status) newParams.status = status;
+      if (location.trim()) newParams.location = location.trim();
+      setSearchParams(newParams, { replace: true });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [search, type, category, status, location]);
 
   const handleFilterApply = (e) => {
     e.preventDefault();
@@ -73,6 +111,7 @@ export const ItemsFeed = () => {
     if (search) newParams.search = search;
     if (type) newParams.type = type;
     if (category) newParams.category = category;
+    if (status) newParams.status = status;
     if (location) newParams.location = location;
     setSearchParams(newParams);
   };
@@ -81,6 +120,7 @@ export const ItemsFeed = () => {
     setSearch('');
     setType('');
     setCategory('');
+    setStatus('');
     setLocation('');
     setSearchParams({});
   };
@@ -131,6 +171,20 @@ export const ItemsFeed = () => {
               <option value="clothing">Clothing & Accessories</option>
               <option value="keys">Keys & Badges</option>
               <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div className="filter-select-wrap">
+            <select
+              className="form-select"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">All Statuses</option>
+              <option value="open">Open / Active</option>
+              <option value="claimed">Claimed</option>
+              <option value="resolved">Resolved</option>
+              <option value="claimed,resolved">Reunited (Claimed &amp; Resolved)</option>
             </select>
           </div>
 
@@ -231,7 +285,7 @@ export const ItemsFeed = () => {
         }
         .filter-grid {
           display: grid;
-          grid-template-columns: 2fr 1fr 1fr 1.5fr;
+          grid-template-columns: 2fr 1fr 1fr 1fr 1.4fr;
           gap: 1rem;
         }
         .filter-input-wrap {

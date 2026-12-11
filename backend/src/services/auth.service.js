@@ -21,11 +21,19 @@ export class AuthService {
       );
     }
 
+    const allowedSelfRoles = ['student', 'faculty'];
+    if (role && !allowedSelfRoles.includes(role)) {
+      throw new ApiError(
+        HTTP_STATUS.FORBIDDEN,
+        'Only student or faculty roles can be self-assigned during registration'
+      );
+    }
+
     const user = await User.create({
       name,
       email,
       password,
-      role: role || 'student',
+      role: allowedSelfRoles.includes(role) ? role : 'student',
       studentId: studentId || '',
       phone: phone || '',
     });

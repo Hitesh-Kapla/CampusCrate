@@ -118,9 +118,11 @@ export const Register = () => {
               onChange={(e) => setRole(e.target.value)}
             >
               <option value="student">Student</option>
-              <option value="faculty">Staff / Faculty</option>
-              <option value="admin">Administrator / Security</option>
+              <option value="faculty">Teacher / Faculty</option>
             </select>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+              Administrator accounts are managed separately by campus security / IT.
+            </span>
           </div>
 
           <div className="form-row">

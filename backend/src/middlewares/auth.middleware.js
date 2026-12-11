@@ -37,3 +37,25 @@ export const authenticate = asyncHandler(async (req, res, next) => {
     );
   }
 });
+
+/**
+ * Attach req.user if a valid Bearer/cookie token is present, otherwise continue silently.
+ */
+export const optionalAuthenticate = async (req, res, next) => {
+  const token =
+    req.cookies?.accessToken ||
+    req.header('Authorization')?.replace('Bearer ', '');
+
+  if (!token) return next();
+
+  try {
+    const decoded = jwt.verify(token, config.jwt.secret);
+    const user = await User.findById(decoded._id);
+    if (user) {
+      req.user = user;
+    }
+  } catch {
+    // Public route: ignore invalid/expired tokens
+  }
+  next();
+};

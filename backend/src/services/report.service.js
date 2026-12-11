@@ -4,8 +4,12 @@
  */
 
 import { Report } from '../models/Report.js';
+import { Item } from '../models/Item.js';
+import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../utils/constants.js';
+
+const ALLOWED_REASONS = ['SPAM', 'FRAUD', 'INAPPROPRIATE', 'OTHER'];
 
 export class ReportService {
   /**
@@ -19,19 +23,51 @@ export class ReportService {
       );
     }
 
-    if (!reason || !String(reason).trim()) {
+    const normalizedReason = String(reason || '').trim().toUpperCase();
+    if (!ALLOWED_REASONS.includes(normalizedReason)) {
       throw new ApiError(
         HTTP_STATUS.BAD_REQUEST,
-        'Report reason is required'
+        `Report reason must be one of: ${ALLOWED_REASONS.join(', ')}`
       );
+    }
+
+    if (reportedItem) {
+      const targetItem = await Item.findById(reportedItem);
+      if (!targetItem) {
+        throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Reported item not found');
+      }
+      if (targetItem.postedBy.toString() === reporterId.toString()) {
+        throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'You cannot report your own listing');
+      }
+      const existing = await Report.findOne({
+        reporter: reporterId,
+        reportedItem,
+        status: 'pending',
+      });
+      if (existing) {
+        throw new ApiError(
+          HTTP_STATUS.CONFLICT,
+          'You already have a pending report for this listing'
+        );
+      }
+    }
+
+    if (reportedUser) {
+      const targetUser = await User.findById(reportedUser);
+      if (!targetUser) {
+        throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Reported user not found');
+      }
+      if (targetUser._id.toString() === reporterId.toString()) {
+        throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'You cannot report your own account');
+      }
     }
 
     const report = await Report.create({
       reporter: reporterId,
       reportedItem: reportedItem || null,
       reportedUser: reportedUser || null,
-      reason: String(reason).trim(),
-      details: details || '',
+      reason: normalizedReason,
+      details: details ? String(details).trim() : '',
     });
 
     return await report.populate([

@@ -1,14 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, PlusCircle, Package, ShieldCheck, Sparkles, ArrowRight, Smartphone, BookOpen, FileText, Shirt, Key, HelpCircle } from 'lucide-react';
+import { Search, PlusCircle, Package, ShieldCheck, Sparkles, ArrowRight, Smartphone, BookOpen, FileText, Shirt, Key, HelpCircle, MapPin } from 'lucide-react';
 import { api } from '../services/api';
 import { ItemCard } from '../components/ItemCard';
 
 export const Home = () => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [recentItems, setRecentItems] = useState([]);
   const [stats, setStats] = useState({ totalItems: 0, lostCount: 0, foundCount: 0, resolvedCount: 0 });
   const [loading, setLoading] = useState(true);
+  const searchWrapperRef = useRef(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -44,8 +48,50 @@ export const Home = () => {
     loadHomeData();
   }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchWrapperRef.current && !searchWrapperRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults(recentItems);
+      setSearchLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.items.getAll({ search: trimmed, limit: 6 });
+        if (!cancelled && res.success && res.data) {
+          const list = Array.isArray(res.data) ? res.data : (res.data.items || []);
+          setSearchResults(list);
+        }
+      } catch (err) {
+        console.error('Live search error:', err);
+      } finally {
+        if (!cancelled) setSearchLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, searchOpen, recentItems]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    setSearchOpen(false);
     if (searchQuery.trim()) {
       navigate(`/items?search=${encodeURIComponent(searchQuery.trim())}`);
     } else {
@@ -80,21 +126,90 @@ export const Home = () => {
           CampusCrate connects students, faculty, and security staff to report, track, and reunite lost possessions across campus buildings in real-time.
         </p>
 
-        {/* Hero Search Box */}
-        <form onSubmit={handleSearchSubmit} className="hero-search-box glass-card">
-          <Search size={22} className="search-icon" />
-          <input
-            type="text"
-            placeholder="Search lost laptop, wallet, ID card, keys, room number..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="hero-search-input"
-          />
-          <button type="submit" className="btn btn-primary btn-lg">
-            <span>Find Item</span>
-            <ArrowRight size={18} />
-          </button>
-        </form>
+        {/* Hero Search Box with Instant Dropdown Listings */}
+        <div className="hero-search-wrapper" ref={searchWrapperRef}>
+          <form onSubmit={handleSearchSubmit} className="hero-search-box glass-card">
+            <Search size={22} className="search-icon" />
+            <input
+              type="text"
+              placeholder="Search lost laptop, wallet, ID card, keys, room number..."
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onClick={() => setSearchOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setSearchOpen(false);
+              }}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              className="hero-search-input"
+              aria-label="Search campus lost and found items"
+            />
+            <button type="submit" className="btn btn-primary btn-lg">
+              <span>Find Item</span>
+              <ArrowRight size={18} />
+            </button>
+          </form>
+
+          {searchOpen && (
+            <div className="glass-card search-dropdown fade-in">
+              <div className="search-dropdown-header">
+                <span>
+                  {searchQuery.trim()
+                    ? `Matching listings for "${searchQuery.trim()}"`
+                    : 'Recent Campus Listings (type to filter)'}
+                </span>
+                <Link
+                  to={searchQuery.trim() ? `/items?search=${encodeURIComponent(searchQuery.trim())}` : '/items'}
+                  onClick={() => setSearchOpen(false)}
+                  className="search-view-all"
+                >
+                  View in Directory <ArrowRight size={13} />
+                </Link>
+              </div>
+
+              {searchLoading ? (
+                <div className="search-dropdown-empty">
+                  <div className="spinner"></div>
+                  <span>Searching listings...</span>
+                </div>
+              ) : searchResults.length > 0 ? (
+                <div className="search-dropdown-list">
+                  {searchResults.map((item) => (
+                    <Link
+                      key={item._id}
+                      to={`/items/${item._id}`}
+                      onClick={() => setSearchOpen(false)}
+                      className="search-result-row"
+                    >
+                      <div className="search-result-main">
+                        <span className="search-result-title">{item.title}</span>
+                        <span className="search-result-meta">
+                          <MapPin size={12} /> {item.location || 'Campus'} • {item.category || 'other'}
+                        </span>
+                      </div>
+                      <div className="search-result-badges">
+                        <span className={`badge ${item.type === 'found' ? 'badge-found' : 'badge-lost'}`}>
+                          {item.type}
+                        </span>
+                        {item.status && item.status !== 'open' && (
+                          <span className={`badge ${item.status === 'resolved' ? 'badge-resolved' : 'badge-claimed'}`}>
+                            {item.status}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="search-dropdown-empty">
+                  <span>No matching items found. Try another keyword or browse all listings.</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Quick CTA Actions */}
         <div className="hero-cta-buttons">
@@ -111,29 +226,32 @@ export const Home = () => {
 
       {/* Stats Counter Section */}
       <section className="stats-section grid-cards">
-        <div className="glass-card stat-card">
+        <Link to="/items?type=lost&status=open" className="glass-card stat-card stat-card-link">
           <div className="stat-icon lost-icon"><Package size={24} /></div>
           <div className="stat-content">
             <span className="stat-number">{stats.lostCount}</span>
             <span className="stat-label">Active Lost Items</span>
           </div>
-        </div>
+          <ArrowRight size={18} className="stat-arrow" />
+        </Link>
 
-        <div className="glass-card stat-card">
+        <Link to="/items?type=found&status=open" className="glass-card stat-card stat-card-link">
           <div className="stat-icon found-icon"><ShieldCheck size={24} /></div>
           <div className="stat-content">
             <span className="stat-number">{stats.foundCount}</span>
             <span className="stat-label">Found Belongings</span>
           </div>
-        </div>
+          <ArrowRight size={18} className="stat-arrow" />
+        </Link>
 
-        <div className="glass-card stat-card">
+        <Link to="/items?status=claimed,resolved" className="glass-card stat-card stat-card-link">
           <div className="stat-icon resolved-icon"><Sparkles size={24} /></div>
           <div className="stat-content">
             <span className="stat-number">{stats.resolvedCount}+</span>
             <span className="stat-label">Reunited Owners</span>
           </div>
-        </div>
+          <ArrowRight size={18} className="stat-arrow" />
+        </Link>
       </section>
 
       {/* Category Pills Section */}
@@ -224,6 +342,13 @@ export const Home = () => {
           padding: 3rem 1rem 1rem;
           max-width: 850px;
           margin: 0 auto;
+          position: relative;
+          z-index: 20;
+        }
+        .hero-search-wrapper {
+          width: 100%;
+          position: relative;
+          margin-bottom: 1.75rem;
         }
         .hero-badge {
           display: inline-flex;
@@ -256,8 +381,94 @@ export const Home = () => {
           align-items: center;
           padding: 0.5rem 0.5rem 0.5rem 1.25rem;
           gap: 0.75rem;
-          margin-bottom: 1.75rem;
           border-radius: var(--radius-xl);
+        }
+        .search-dropdown {
+          position: absolute;
+          top: calc(100% + 0.5rem);
+          left: 0;
+          right: 0;
+          z-index: 50;
+          background: rgba(15, 23, 42, 0.97);
+          border-color: var(--border-highlight);
+          padding: 0.75rem;
+          text-align: left;
+          box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65);
+        }
+        .search-dropdown-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0.25rem 0.5rem 0.6rem;
+          border-bottom: 1px solid var(--border-color);
+          font-size: 0.8rem;
+          color: var(--text-muted);
+          gap: 0.5rem;
+        }
+        .search-view-all {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.25rem;
+          color: var(--primary);
+          font-weight: 600;
+          white-space: nowrap;
+        }
+        .search-dropdown-list {
+          display: flex;
+          flex-direction: column;
+          gap: 0.25rem;
+          margin-top: 0.4rem;
+          max-height: 320px;
+          overflow-y: auto;
+        }
+        .search-result-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 1rem;
+          padding: 0.65rem 0.75rem;
+          border-radius: var(--radius-md);
+          transition: var(--transition);
+        }
+        .search-result-row:hover {
+          background: rgba(99, 102, 241, 0.14);
+        }
+        .search-result-main {
+          display: flex;
+          flex-direction: column;
+          gap: 0.15rem;
+          min-width: 0;
+        }
+        .search-result-title {
+          font-weight: 600;
+          color: var(--text-main);
+          font-size: 0.95rem;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .search-result-meta {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.3rem;
+          font-size: 0.78rem;
+          color: var(--text-muted);
+          text-transform: capitalize;
+        }
+        .search-result-badges {
+          display: flex;
+          align-items: center;
+          gap: 0.35rem;
+          flex-shrink: 0;
+        }
+        .search-dropdown-empty {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.6rem;
+          padding: 1.25rem;
+          color: var(--text-muted);
+          font-size: 0.9rem;
         }
         .search-icon {
           color: var(--text-dim);
@@ -285,6 +496,22 @@ export const Home = () => {
           display: flex;
           align-items: center;
           gap: 1.25rem;
+        }
+        .stat-card-link {
+          cursor: pointer;
+        }
+        .stat-card-link:hover {
+          transform: translateY(-4px);
+          border-color: var(--primary);
+        }
+        .stat-arrow {
+          margin-left: auto;
+          color: var(--text-dim);
+          transition: var(--transition);
+        }
+        .stat-card-link:hover .stat-arrow {
+          color: var(--primary);
+          transform: translateX(3px);
         }
         .stat-icon {
           width: 52px;

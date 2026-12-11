@@ -11,7 +11,7 @@ import {
   updateItem,
   deleteItem,
 } from '../controllers/item.controller.js';
-import { authenticate } from '../middlewares/auth.middleware.js';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
 import { upload } from '../middlewares/upload.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import {
@@ -23,7 +23,7 @@ const router = Router();
 
 // Public item discovery routes
 router.get('/', getItems);
-router.get('/:id', getItemById);
+router.get('/:id', optionalAuthenticate, getItemById);
 
 // Protected item management routes
 router.post(

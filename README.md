@@ -24,6 +24,19 @@ CampusCrate is a college lost-and-found platform built with React + Vite fronten
    - Frontend: `http://localhost:5173`
    - Backend health: `http://localhost:5000/api/v1/health`
 
+## Deploy the backend to Render
+
+The root [`render.yaml`](./render.yaml) configures the API as a Node web service using `backend` as its root directory. To deploy it as a Blueprint, connect this repository in Render and provide:
+
+- `MONGODB_URI`: a reachable MongoDB connection string (for example, from MongoDB Atlas). The API exits if it cannot connect.
+- `CORS_ORIGIN`: the exact origin of the deployed frontend, such as `https://your-app.onrender.com`.
+
+The Blueprint generates `JWT_SECRET` and `REFRESH_TOKEN_SECRET`. Render supplies `PORT`; the health check is `/api/v1/health`.
+
+If configuring the existing service manually, set **Root Directory** to `backend`, **Build Command** to `npm ci`, and **Start Command** to `npm start`, then add the environment variables above and redeploy. Do not deploy from the repository root with `npm install`: backend dependencies are declared in `backend/package.json`.
+
+For the frontend deployed separately, set `VITE_API_URL` to the backend's public Render URL and rebuild the frontend.
+
 ## Notes for submission
 
 - Real `.env` files are intentionally ignored by Git.

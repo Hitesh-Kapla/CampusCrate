@@ -97,7 +97,7 @@ export const ItemDetail = () => {
 
   const poster = item.postedBy || item.reporter;
   const posterId = poster?._id || poster;
-  const isOwner = Boolean(user && posterId && user._id === posterId);
+  const isOwner = Boolean(user && posterId && String(user._id) === String(posterId));
   const isAdmin = user && (user.role === 'admin' || user.role === 'ADMIN');
 
   const getBadgeClass = (typeStr) => {
@@ -186,10 +186,20 @@ export const ItemDetail = () => {
               <User size={20} />
             </div>
             <div className="reporter-info">
-              <span className="reporter-name">{poster?.name || 'Campus Student / Staff'}</span>
+              <span className="reporter-name">
+                {poster?.name || 'Campus Member'}
+                {poster?.role && (
+                  <span style={{ marginLeft: '0.5rem', fontSize: '0.72rem', color: 'var(--primary)', textTransform: 'capitalize' }}>
+                    ({poster.role === 'faculty' ? 'Teacher / Faculty' : poster.role})
+                  </span>
+                )}
+              </span>
               <span className="reporter-email">
-                <Mail size={12} /> {poster?.email || 'Contact via verification'}
-                {poster?.phone && (
+                <Mail size={12} />{' '}
+                {user
+                  ? (poster?.email || 'Contact via verification')
+                  : 'Sign in to view poster contact details'}
+                {user && poster?.phone && (
                   <>
                     {' • '}
                     <Phone size={12} /> {poster.phone}
@@ -242,25 +252,36 @@ export const ItemDetail = () => {
             )}
 
             {(isOwner || isAdmin) && (
-              <div className="owner-actions-wrap">
-                {item.status !== 'resolved' && (
+              <div className="owner-section-wrap">
+                {isOwner && normalizedStatus === 'open' && (
+                  <p className="owner-claim-hint">
+                    You posted this listing. Other users will see the <strong>Claim Ownership</strong> button here to submit verification proof.
+                  </p>
+                )}
+                <div className="owner-actions-wrap">
+                  {item.status !== 'resolved' && (
+                    <button
+                      className="btn btn-success"
+                      onClick={handleResolveStatus}
+                      disabled={actionLoading}
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>Mark as Resolved</span>
+                    </button>
+                  )}
+                  <Link to="/claims" className="btn btn-secondary">
+                    <ShieldCheck size={16} />
+                    <span>Review Claims</span>
+                  </Link>
                   <button
-                    className="btn btn-success"
-                    onClick={handleResolveStatus}
+                    className="btn btn-danger"
+                    onClick={handleDeleteItem}
                     disabled={actionLoading}
                   >
-                    <CheckCircle2 size={16} />
-                    <span>Mark as Resolved</span>
+                    <Trash2 size={16} />
+                    <span>Delete Listing</span>
                   </button>
-                )}
-                <button
-                  className="btn btn-danger"
-                  onClick={handleDeleteItem}
-                  disabled={actionLoading}
-                >
-                  <Trash2 size={16} />
-                  <span>Delete Listing</span>
-                </button>
+                </div>
               </div>
             )}
           </div>
@@ -423,14 +444,30 @@ export const ItemDetail = () => {
         }
         .detail-actions {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
           gap: 1rem;
           margin-top: auto;
           padding-top: 1rem;
         }
         .flex-1 { flex: 1; }
+        .owner-section-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 0.75rem;
+          width: 100%;
+        }
+        .owner-claim-hint {
+          font-size: 0.85rem;
+          color: var(--text-muted);
+          background: rgba(99, 102, 241, 0.08);
+          border: 1px solid var(--border-color);
+          border-radius: var(--radius-md);
+          padding: 0.65rem 0.9rem;
+        }
         .owner-actions-wrap {
           display: flex;
+          flex-wrap: wrap;
           gap: 0.75rem;
           width: 100%;
         }
